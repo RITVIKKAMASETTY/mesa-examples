@@ -43,3 +43,22 @@ def test_model_steps(model_class):
     model = model_class()  # Assume no arguments are needed
     model.run_for(10)
     assert model.time == 10.0
+
+
+def test_aco_tsp_solutions_visit_every_city_once():
+    """Every ant visits all cities in each step, not only in the first one."""
+    from examples.aco_tsp.aco_tsp.model import AcoTspModel  # noqa: PLC0415
+
+    model = AcoTspModel()
+    graph = model.grid.G
+    cities = sorted(graph.nodes)
+
+    for _ in range(5):
+        model.step()
+        for ant in model.agents:
+            path = ant.tsp_solution
+            assert sorted(path) == cities
+            length = sum(graph[u][v]["distance"] for u, v in zip(path, path[1:]))
+            assert ant.tsp_distance == pytest.approx(length)
+
+    assert sorted(model.best_path) == cities
