@@ -2,6 +2,7 @@ import importlib
 import os
 from unittest.mock import Mock
 
+import numpy as np
 import pytest
 from mesa import Model
 
@@ -80,3 +81,20 @@ def test_server_utilization_includes_unfinished_service():
     assert model.server_utilization == 5 / 6
     model.run_until(5)
     assert model.server_utilization == 6 / 10
+
+
+def test_hex_ant_walks_randomly_on_flat_ground():
+    """Without any pheromone to follow, an ant moves to each neighbor about equally."""
+    hex_ant = importlib.import_module("examples.hex_ant.model")
+    model = hex_ant.AntForaging(num_ants=50)
+    np.asarray(model.grid.food.data)[:] = 0  # no food, so no food pheromone is laid
+
+    moves = [0] * 6
+    for _ in range(100):
+        before = {ant: ant.cell for ant in model.agents}
+        model.step()
+        for ant, cell in before.items():
+            moves[list(cell.neighborhood).index(ant.cell)] += 1
+
+    # each neighbor gets about 1/6 of the 5,000 moves
+    assert all(0.12 < count / sum(moves) < 0.22 for count in moves)

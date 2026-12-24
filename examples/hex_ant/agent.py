@@ -87,21 +87,12 @@ class Ant(CellAgent):
             return
 
         # Exploit: Gradient Ascent
-        best_cell = self.cell
-        best_val = -1.0
-
-        # Check all neighbors
-        for neighbor in self.cell.neighborhood:
-            # Access the property dynamically
-            val = getattr(neighbor, layer_name)
-            if val > best_val:
-                best_val = val
-                best_cell = neighbor
-
-        # If we found a better cell (or at least valid one), move
-        if best_cell != self.cell:
-            self.move_to(best_cell)
-        else:
-            # Local maxima or flat ground: Random walk
-            target = self.cell.neighborhood.select_random_cell()
-            self.move_to(target)
+        # Move to the neighbor with the highest value. If several share it, as on
+        # flat ground, pick one of them at random.
+        neighbors = list(self.cell.neighborhood)
+        values = [getattr(neighbor, layer_name) for neighbor in neighbors]
+        best_val = max(values)
+        best_cells = [
+            neighbor for neighbor, value in zip(neighbors, values) if value == best_val
+        ]
+        self.move_to(self.random.choice(best_cells))
