@@ -37,6 +37,10 @@ class Beneficiary(CellAgent):
         self.food_urgency = 0
         self.water_decay = water_decay
         self.food_decay = food_decay
+        # The normal rates, to return to once a slowdown after aid ends
+        self.base_water_decay = water_decay
+        self.base_food_decay = food_decay
+        self._slowdown_end = None
         self.critical_days_threshold = critical_days_threshold
         self.is_critical = False
         self.days_critical = 0
@@ -47,6 +51,30 @@ class Beneficiary(CellAgent):
     COMFORT = 40  # "I'm fine"
     SURVIVAL = 60  # "I need help soon"
     CRITICAL = 90  # "Emergency"
+
+    # After receiving aid, needs grow this much slower for this many steps
+    SLOWDOWN_FACTOR = 0.8
+    SLOWDOWN_STEPS = 10
+
+    def slow_metabolism(self):
+        """Slow the growth of needs for a while after receiving aid.
+
+        The rates drop to SLOWDOWN_FACTOR of their normal value. Aid during a
+        slowdown starts it again instead of slowing the rates further.
+        """
+        self.water_decay = self.base_water_decay * self.SLOWDOWN_FACTOR
+        self.food_decay = self.base_food_decay * self.SLOWDOWN_FACTOR
+        if self._slowdown_end is not None:
+            self._slowdown_end.cancel()
+        self._slowdown_end = self.model.schedule_event(
+            self._restore_metabolism, after=self.SLOWDOWN_STEPS
+        )
+
+    def _restore_metabolism(self):
+        """Return the needs to their normal growth rates."""
+        self.water_decay = self.base_water_decay
+        self.food_decay = self.base_food_decay
+        self._slowdown_end = None
 
     def move_towards(self, target_pos):
         """
@@ -225,8 +253,7 @@ class Truck(CellAgent):
         beneficiary.food_urgency -= food_satisfied
 
         # CRITICAL: Needs decay slower after satisfaction
-        beneficiary.water_decay *= 0.8  # Metabolism slows temporarily
-        beneficiary.food_decay *= 0.8
+        beneficiary.slow_metabolism()  # Metabolism slows temporarily
 
         return water_satisfied + food_satisfied
 

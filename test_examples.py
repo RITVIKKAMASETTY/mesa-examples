@@ -61,3 +61,28 @@ def test_hotelling_store_reporters():
     model.datacollector.collect(model)
     data = model.datacollector.get_model_vars_dataframe()
     assert data.filter(regex="^Store_").iloc[0].to_dict() == expected
+
+
+def test_humanitarian_aid_slows_metabolism_only_for_a_while():
+    """Aid lowers the decay rates by 20% once, and they return to normal later."""
+    humanitarian = importlib.import_module(
+        "examples.humanitarian_aid_distribution.humanitarian_aid_distribution.model"
+    )
+    agents = importlib.import_module(
+        "examples.humanitarian_aid_distribution.humanitarian_aid_distribution.agents"
+    )
+    model = humanitarian.HumanitarianModel(rng=42)
+    trucks = list(model.agents_by_type[agents.Truck])
+    for truck in trucks:
+        truck.remove()  # no other aid while the slowdown runs
+    beneficiary = model.agents_by_type[agents.Beneficiary][0]
+    water, food = beneficiary.water_decay, beneficiary.food_decay
+
+    for _ in range(2):
+        beneficiary.water_urgency = beneficiary.food_urgency = 50
+        trucks[0].distribute_aid(beneficiary)
+    assert beneficiary.water_decay == pytest.approx(water * 0.8)
+    assert beneficiary.food_decay == pytest.approx(food * 0.8)
+
+    model.run_for(beneficiary.SLOWDOWN_STEPS)
+    assert (beneficiary.water_decay, beneficiary.food_decay) == (water, food)
