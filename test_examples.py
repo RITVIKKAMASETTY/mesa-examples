@@ -142,3 +142,47 @@ def test_hotelling_reproducibility(mode, consumer_preferences):
     df1 = m1.datacollector.get_model_vars_dataframe()
     df2 = m2.datacollector.get_model_vars_dataframe()
     assert df1.equals(df2)
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_harvest_season_interruptions_cost_no_work(seed):
+    """Farmers should gather exactly what fits in the dry time before the storm."""
+    harvest = importlib.import_module("examples.harvest_season.model")
+    # Many short showers, so every farmer is interrupted often
+    scenario = harvest.HarvestScenario(dry_spell=0.5, shower=0.3, rng=seed)
+    model = harvest.HarvestSeason(scenario)
+    model.run_for(100)
+    assert model.time == scenario.storm_day
+    assert model.stopped
+
+    wet = sum(min(end, model.time) - start for start, end in model.showers)
+    farmers = list(model.agents)
+    assert min(len(farmer.work_periods) for farmer in farmers) > 5
+    for farmer in farmers:
+        possible = farmer.speed * (model.time - wet)
+        assert farmer.gathered == pytest.approx(min(farmer.field, possible))
+
+    assert model.barn == pytest.approx(sum(farmer.gathered for farmer in farmers))
+    assert model.barn + model.lost == pytest.approx(model.total_field)
+
+
+def test_harvest_season_shower_pauses_and_storm_cancels():
+    """Work should pause in the rain, go on after it, and end with the storm."""
+    harvest = importlib.import_module("examples.harvest_season.model")
+    scenario = harvest.HarvestScenario(n_farmers=1, dry_spell=1e9, storm_day=6, rng=1)
+    model = harvest.HarvestSeason(scenario)
+    (farmer,) = model.agents
+    speed = farmer.speed  # at most 1, so the field takes at least 5 dry days
+
+    model.run_until(2)
+    farmer.on_rain(3)
+    model.run_until(4)
+    assert farmer.harvest.is_resumable
+    assert farmer.gathered == pytest.approx(2 * speed)
+    assert model.barn == pytest.approx(2 * speed)
+
+    model.run_until(6)
+    assert farmer.work_periods == [[0, 2], [5, 6]]
+    assert model.barn == pytest.approx(3 * speed)
+    assert model.lost == pytest.approx(farmer.field - 3 * speed)
+    assert model.stopped
